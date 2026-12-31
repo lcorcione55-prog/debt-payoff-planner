@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debt Payoff Planner</title>
+<style>body{font:17px/1.5 system-ui;max-width:36rem;margin:2rem auto;padding:0 1rem}textarea,input{font:inherit;width:100%;box-sizing:border-box}</style>
+<h1>Debt Payoff Planner</h1>
+<p>Compare paying the highest interest rate first (avalanche) with the smallest balance first (snowball). Nothing leaves your device.</p>
+<label for="debts">One debt per line: name, balance, yearly interest %, minimum payment</label>
+<textarea id="debts" rows="6">Credit card, 4000, 24, 100
+Car loan, 9000, 7, 220
+Store card, 800, 18, 35</textarea>
+<label for="budget">Total you can pay each month</label>
+<input id="budget" type="number" value="600" min="0">
+<p><button id="go">Compare</button></p>
+<div id="out" aria-live="polite"></div>
+<p><small>An estimate: assumes fixed rates, monthly interest and no new borrowing or fees. Not financial advice.</small></p>
+<script>
+function plan(debts, budget, order) {
+  const list = debts.map((d) => ({ ...d })).sort(order);
+  if (budget < list.reduce((s, d) => s + d.min, 0)) return { error: 'The monthly amount is less than your minimum payments.' };
+  let months = 0, interest = 0;
+  while (list.some((d) => d.balance > 0.005)) {
+    if (++months > 1200) return { error: 'At this amount the debt is not paid off within 100 years.' };
+    let money = budget;
+    for (const d of list) {
+      if (d.balance <= 0.005) continue;
+      const charge = d.balance * d.rate / 1200;
+      interest += charge;
+      d.balance += charge;
+    }
+    for (const d of list) {
+      const pay = Math.min(d.min, d.balance, money);
+      d.balance -= pay;
+      money -= pay;
+    }
+    for (const d of list) {
+      const pay = Math.min(d.balance, money);
+      d.balance -= pay;
+      money -= pay;
+    }
+  }
+  return { months, interest };
+}
+const avalanche = (a, b) => b.rate - a.rate;
+const snowball = (a, b) => a.balance - b.balance;
+
+document.getElementById('go').onclick = () => {
+  const out = document.getElementById('out');
+  const lines = document.getElementById('debts').value.split('\n').filter((l) => l.trim());
+  const debts = lines.map((line) => {
+    const p = line.split(',').map((x) => x.trim());
+    const [balance, rate, min] = p.slice(1).map(Number);
+    return p.length === 4 && p.every((x) => x) && balance >= 0 && rate >= 0 && min >= 0 ? { balance, rate, min } : null;
+  });
+  if (!debts.length || debts.includes(null)) { out.textContent = 'Each line needs: name, balance, rate, minimum (no commas inside numbers).'; return; }
+  const budget = Number(document.getElementById('budget').value);
+  out.textContent = '';
+  for (const [name, order] of [['Avalanche', avalanche], ['Snowball', snowball]]) {
+    const r = plan(debts, budget, order);
+    const p = out.appendChild(document.createElement('p'));
+    p.textContent = r.error || `${name}: debt-free in ${r.months} months, about ${r.interest.toFixed(2)} in interest.`;
+  }
+};
+</script>
+</html>
